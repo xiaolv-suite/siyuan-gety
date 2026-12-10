@@ -7,6 +7,10 @@
  * Reference: https://github.com/siyuan-note/siyuan/blob/master/API.md
  */
 
+/** Per-request timeout: a wedged kernel must not stall a poll until Gety's
+ * 10-minute idle cancellation. Timed-out requests fail and retry next poll. */
+const REQUEST_TIMEOUT_MS = 30_000;
+
 export interface SiyuanNotebook {
 	id: string;
 	name: string;
@@ -102,11 +106,13 @@ export class SiYuanClient {
 
 	/** List all notebooks (open and closed). */
 	async lsNotebooks(): Promise<SiyuanNotebook[]> {
-		const data = await this.post<LsNotebooksResponse>(
+		// A kernel that fails to read its data directory can answer with
+		// `data: null`; treat that as "no notebooks" instead of throwing.
+		const data = await this.post<LsNotebooksResponse | null>(
 			'/api/notebook/lsNotebooks',
 			{},
 		);
-		return data.notebooks ?? [];
+		return data?.notebooks ?? [];
 	}
 
 	/** List all document blocks for a notebook via SQL (full metadata). */
@@ -186,8 +192,13 @@ export class SiYuanClient {
 	/** Run an arbitrary SQL query against the SiYuan kernel. */
 	async query(stmt: string): Promise<SiyuanBlock[]> {
 		// post() unwraps the {code,msg,data} envelope, so the result IS the
-		// data array directly.
-		return await this.post<SiyuanBlock[]>('/api/query/sql', { stmt });
+		// data array directly. `mode: "readonly"` is supported by current
+		// SiYuan kernels and makes the read-only intent explicit; older
+		// kernels ignore the unknown field.
+		return await this.post<SiyuanBlock[]>('/api/query/sql', {
+			stmt,
+			mode: 'readonly',
+		});
 	}
 
 	/** Export a document as Markdown. */
@@ -212,12 +223,24 @@ export class SiYuanClient {
 				method: 'POST',
 				headers,
 				body: JSON.stringify(body),
-				signal: this.signal,
+				signal: AbortSignal.any([
+					this.signal,
+					AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+				]),
 			});
 		} catch (err) {
 			if (this.signal.aborted) {
 				throw new SiYuanError(
 					`Request aborted: ${endpoint}`,
+					0,
+					endpoint,
+				);
+			}
+			if ((err as Error).name === 'TimeoutError') {
+				throw new SiYuanError(
+					`Request timed out after ${
+						REQUEST_TIMEOUT_MS / 1000
+					}s calling ${endpoint}`,
 					0,
 					endpoint,
 				);

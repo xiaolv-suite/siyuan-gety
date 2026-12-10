@@ -1,7 +1,7 @@
 {
 	"id": "siyuan-gety",
 	"name": "SiYuan Note",
-	"version": "0.5.3",
+	"version": "0.5.4",
 	"min_gety_app_version": "0.7.0",
 	"sync_version": 2,
 	"permissions": {
@@ -42,8 +42,8 @@
 				"id": "api_token",
 				"title": "思源 API 令牌",
 				"type": "password",
-				"required": true,
-				"description": "在思源笔记「设置 → 关于 → API token」中复制。若思源未开启鉴权可留空字符串。"
+				"required": false,
+				"description": "在思源笔记「设置 → 鉴权 → API token」中复制（旧版思源为 设置 → 关于）。未开启鉴权的思源可留空。"
 			}
 		]
 	},

@@ -6,6 +6,7 @@ import {
 } from "@gety-ai/connector-sdk";
 
 // src/siyuan-client.ts
+var REQUEST_TIMEOUT_MS = 3e4;
 var SiYuanError = class extends Error {
   constructor(message, status, endpoint, code) {
     super(message);
@@ -34,7 +35,7 @@ var SiYuanClient = class {
       "/api/notebook/lsNotebooks",
       {}
     );
-    return data.notebooks ?? [];
+    return data?.notebooks ?? [];
   }
   /** List all document blocks for a notebook via SQL (full metadata). */
   listDocBlocks(notebookId) {
@@ -83,7 +84,10 @@ var SiYuanClient = class {
   }
   /** Run an arbitrary SQL query against the SiYuan kernel. */
   async query(stmt) {
-    return await this.post("/api/query/sql", { stmt });
+    return await this.post("/api/query/sql", {
+      stmt,
+      mode: "readonly"
+    });
   }
   /** Export a document as Markdown. */
   exportMdContent(docId) {
@@ -105,12 +109,22 @@ var SiYuanClient = class {
         method: "POST",
         headers,
         body: JSON.stringify(body),
-        signal: this.signal
+        signal: AbortSignal.any([
+          this.signal,
+          AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+        ])
       });
     } catch (err) {
       if (this.signal.aborted) {
         throw new SiYuanError(
           `Request aborted: ${endpoint}`,
+          0,
+          endpoint
+        );
+      }
+      if (err.name === "TimeoutError") {
+        throw new SiYuanError(
+          `Request timed out after ${REQUEST_TIMEOUT_MS / 1e3}s calling ${endpoint}`,
           0,
           endpoint
         );
@@ -493,7 +507,7 @@ function describeKernelError(apiUrl, token, err) {
     return `Gety \u672A\u6388\u6743\u8BBF\u95EE\u601D\u6E90\u5730\u5740 ${apiUrl}\u3002\u8BF7\u5728\u8FDE\u63A5\u5668\u8BBE\u7F6E\u4E2D\u786E\u8BA4\u300C\u601D\u6E90 API \u5730\u5740\u300D\u586B\u5199\u6B63\u786E\uFF0CGety \u4F1A\u6309\u8BE5\u5B57\u6BB5\u81EA\u52A8\u6388\u4E88\u7F51\u7EDC\u8BBF\u95EE\u6743\u9650\uFF1B\u82E5\u601D\u6E90\u4E0D\u5728\u8BE5\u5730\u5740\uFF0C\u8BF7\u4FEE\u6539\u540E\u91CD\u8BD5\u3002Cause: ${message}`;
   }
   if (/HTTP 40[13]|Auth failed|token/i.test(message) && token.length > 0) {
-    return `\u601D\u6E90 API \u4EE4\u724C\u88AB\u62D2\u7EDD\u3002\u8BF7\u5728\u601D\u6E90\u300C\u8BBE\u7F6E \u2192 \u5173\u4E8E \u2192 API token\u300D\u91CD\u65B0\u590D\u5236\u4EE4\u724C\u5E76\u586B\u5165\u3002Cause: ${message}`;
+    return `\u601D\u6E90 API \u4EE4\u724C\u88AB\u62D2\u7EDD\u3002\u8BF7\u5728\u601D\u6E90\u300C\u8BBE\u7F6E \u2192 \u9274\u6743 \u2192 API token\u300D\u91CD\u65B0\u590D\u5236\u4EE4\u724C\u5E76\u586B\u5165\uFF08\u65E7\u7248\u4E3A \u8BBE\u7F6E \u2192 \u5173\u4E8E\uFF09\u3002Cause: ${message}`;
   }
   return `\u65E0\u6CD5\u8FDE\u63A5\u601D\u6E90\u5185\u6838 ${apiUrl}\u3002\u8BF7\u786E\u8BA4\u601D\u6E90\u6B63\u5728\u8FD0\u884C\uFF0C\u4E14 API \u5730\u5740\u4E0E\u7AEF\u53E3\u6B63\u786E\u3002Cause: ${message}`;
 }
@@ -563,7 +577,7 @@ var SiYuanConnector = class extends Connector {
       this.debug(`lsNotebooks() FAILED: ${err.message}`);
       this.flushDebug();
       throw new Error(
-        apiToken === "" ? `\u9700\u8981\u586B\u5199\u601D\u6E90 API \u4EE4\u724C\uFF1A\u601D\u6E90\u300C\u8BBE\u7F6E \u2192 \u5173\u4E8E \u2192 API token\u300D\u3002Cause: ${err.message}` : describeKernelError(apiUrl, apiToken, err)
+        apiToken === "" ? `\u9700\u8981\u586B\u5199\u601D\u6E90 API \u4EE4\u724C\uFF1A\u601D\u6E90\u300C\u8BBE\u7F6E \u2192 \u9274\u6743 \u2192 API token\u300D\uFF08\u65E7\u7248\u4E3A \u8BBE\u7F6E \u2192 \u5173\u4E8E\uFF09\u3002Cause: ${err.message}` : describeKernelError(apiUrl, apiToken, err)
       );
     }
   }

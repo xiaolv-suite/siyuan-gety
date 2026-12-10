@@ -80,7 +80,7 @@ export function describeKernelError(
 	}
 	if (/HTTP 40[13]|Auth failed|token/i.test(message) && token.length > 0) {
 		return (
-			`思源 API 令牌被拒绝。请在思源「设置 → 关于 → API token」重新复制令牌并填入。` +
+			`思源 API 令牌被拒绝。请在思源「设置 → 鉴权 → API token」重新复制令牌并填入（旧版为 设置 → 关于）。` +
 			`Cause: ${message}`
 		);
 	}
@@ -172,7 +172,7 @@ export default class SiYuanConnector extends Connector<
 			this.flushDebug();
 			throw new Error(
 				apiToken === ''
-					? `需要填写思源 API 令牌：思源「设置 → 关于 → API token」。` +
+					? `需要填写思源 API 令牌：思源「设置 → 鉴权 → API token」（旧版为 设置 → 关于）。` +
 						`Cause: ${(err as Error).message}`
 					: describeKernelError(apiUrl, apiToken, err),
 			);

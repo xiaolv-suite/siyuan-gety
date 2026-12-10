@@ -5,10 +5,12 @@ import { SiYuanClient, SiYuanError } from './siyuan-client.ts';
  * Captures the last SQL statement sent to /api/query/sql by mocking fetch.
  */
 function createClientWithCapture() {
-	const captured: { sql: string; token?: string }[] = [];
-	const client = new SiYuanClient('http://localhost:6806', 'tok-123', {
-		aborted: false,
-	} as AbortSignal);
+	const captured: { sql: string; token?: string; mode?: string }[] = [];
+	const client = new SiYuanClient(
+		'http://localhost:6806',
+		'tok-123',
+		new AbortController().signal,
+	);
 
 	// Override the private post() by reaching through the prototype chain is
 	// not possible; instead patch globalThis.fetch used by the client.
@@ -18,7 +20,11 @@ function createClientWithCapture() {
 		const body = init?.body ? JSON.parse(String(init.body)) : {};
 		if (url.endsWith('/api/query/sql')) {
 			const headers = init?.headers as Record<string, string> | undefined;
-			captured.push({ sql: body.stmt, token: headers?.['Authorization'] });
+			captured.push({
+				sql: body.stmt,
+				token: headers?.['Authorization'],
+				mode: body.mode,
+			});
 			return Promise.resolve(
 				new Response(
 					JSON.stringify({ code: 0, msg: '', data: [] }),
@@ -62,6 +68,7 @@ Deno.test('listDocsByIds builds an IN query with escaped ids', async () => {
 			/SELECT id, parent_id, root_id, content, type, subtype, hpath, path, box, updated, created, name, alias, memo, tag, ial FROM blocks/,
 		);
 		assert.equal(captured[0].token, 'token tok-123');
+		assert.equal(captured[0].mode, 'readonly');
 	} finally {
 		restore();
 	}
@@ -88,6 +95,27 @@ Deno.test('listDocBlocksSince includes the timestamp boundary', async () => {
 	}
 });
 
+Deno.test('lsNotebooks tolerates a null data payload', async () => {
+	const realFetch = globalThis.fetch;
+	globalThis.fetch = () =>
+		Promise.resolve(
+			new Response(JSON.stringify({ code: 0, msg: '', data: null }), {
+				status: 200,
+				headers: { 'Content-Type': 'application/json' },
+			}),
+		);
+	try {
+		const client = new SiYuanClient(
+			'http://localhost:6806',
+			'tok-123',
+			new AbortController().signal,
+		);
+		assert.deepEqual(await client.lsNotebooks(), []);
+	} finally {
+		globalThis.fetch = realFetch;
+	}
+});
+
 Deno.test('post rejects an error envelope without a data field', async () => {
 	const realFetch = globalThis.fetch;
 	globalThis.fetch = () =>
@@ -98,9 +126,11 @@ Deno.test('post rejects an error envelope without a data field', async () => {
 			}),
 		);
 	try {
-		const client = new SiYuanClient('http://localhost:6806', undefined, {
-			aborted: false,
-		} as AbortSignal);
+		const client = new SiYuanClient(
+			'http://localhost:6806',
+			undefined,
+			new AbortController().signal,
+		);
 		await assert.rejects(
 			() => client.version(),
 			(error: unknown) =>

@@ -89,13 +89,13 @@ siyuan-gety
 | Field 字段              | Type     | Required | Description                                                 |
 | ----------------------- | -------- | -------- | ----------------------------------------------------------- |
 | `api_url` 思源 API 地址 | text     | yes      | SiYuan kernel API base URL, default `http://localhost:6806` |
-| `api_token` API 令牌    | password | yes      | SiYuan API token from **Settings → About → API token**      |
+| `api_token` API 令牌    | password | no       | SiYuan API token from **Settings → Access → API token**     |
 
 ### 获取 API Token
 
 1. 打开思源笔记
-2. 进入 **设置 → 关于 → API token**
-3. 复制 token 填入连接器配置
+2. 进入 **设置 → 鉴权 → API token**（旧版思源为 设置 → 关于）
+3. 复制 token 填入连接器配置；未开启鉴权的思源可留空
 
 ## Usage / 使用
 
@@ -112,6 +112,10 @@ siyuan-gety
    - `tags` — 思源标签（含 frontmatter 中的 `tags:` 和正文 `#标签`）
    - `links` — 文档内双链指向的块 ID
 
+> 加密笔记本（思源
+> 3.9+）暂不索引：其内容保存在思源的独立加密库中，连接器读取不到，
+> 密文也不会离开思源。
+
 ## Local development / 本地开发
 
 ### Rebuild / 重新构建
@@ -126,7 +130,7 @@ deno task build
 deno task verify
 ```
 
-包含格式化检查、lint、单元测试（73 个）和构建。
+包含格式化检查、lint、单元测试（85 个）和构建。
 
 ### Exercise the lifecycle locally / 本地试跑
 
@@ -154,6 +158,11 @@ export SIYUAN_CONNECTOR_DEBUG_LOG=/tmp/siyuan-connector-debug.log
 结束时 flush），减少文件 IO。日志会记录 `onLoad` 与每次 `poll`
 的文档数、批次信息，可能包含笔记本名称，请按需开启并自行保管。
 
+> **仅限沙箱外**：Gety 0.7+ 以沙箱运行连接器，未在 manifest 中授权的环境变量读取
+> 返回空，且连接器只能写入自己的数据目录与临时目录。因此该文件日志只在本地
+> `deno task runner` 等非沙箱场景生效；在 Gety 中排查请查看应用日志（连接器的
+> `console` 输出会经 IPC 转出）。
+
 ### Diagnose display issues / 显示诊断
 
 用一组覆盖思源各类导出语法的样本跑一遍渲染管线，报告残留语法与显示缺陷：
@@ -180,8 +189,8 @@ deno run -A --env-file=.env dev/display-diagnose.ts --live 40
 ### `HTTP 401` / `Auth failed`
 
 - API 令牌为空或错误
-- 在思源 **设置 → 关于** 重新获取 token 并填入
-- 如果思源关闭了鉴权，仍建议填入 token（思源会忽略无效 token）
+- 打开思源 **设置 → 鉴权** 重新获取 token 并填入（旧版为 设置 → 关于）
+- 未开启鉴权的思源可留空令牌，连接器不会发送鉴权头
 
 ### 搜索结果中没有思源内容
 
@@ -207,7 +216,7 @@ manifest.json          # Connector manifest (id/name/config/icon/schedule)
 src/index.ts           # Connector implementation (poll lifecycle, concurrent export)
 src/siyuan-client.ts   # SiYuan kernel HTTP API client (incremental SQL queries)
 src/utils.ts           # Pure content-cleaning helpers (code protection, tag extraction)
-src/index.test.ts      # Unit tests (63)
+src/index.test.ts      # Unit tests (85)
 dist/main.js           # Built bundle loaded by Gety
 icon.svg / icon.png    # SiYuan logo icons
 scripts/               # Build tooling (esbuild bundler)

@@ -2,6 +2,33 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.5.4] - 2026-12-10
+
+### Fixed
+
+- **GitHub Release 包结构** — zip 根目录现在直接是连接器文件（不再多一层
+  `siyuan-gety-<version>/`），并新增与包内逐字节一致的独立 `manifest.json`
+  附件，符合 Gety 的 Release 安装要求。
+- **API token 获取路径** — 思源新版设置已把 token 移到「设置 → 鉴权 → API
+  token」，连接器配置说明、报错提示与 README 全部更新（旧版「关于」保留括注）。
+- **`api_token` 必填与「可留空」矛盾** — 改为非必填；未开启鉴权的思源可直接
+  留空，连接器不再发送鉴权头。
+- **`lsNotebooks` 空值** — 内核返回 `data: null` 时按空列表处理，避免
+  `TypeError`。
+
+### Changed
+
+- **请求超时** — 每个内核请求 30 秒超时，避免无响应的内核把整轮同步拖到 Gety 的
+  10 分钟取消；超时文档进入下轮重试。
+- **SQL 只读** — `/api/query/sql` 显式使用 `mode: "readonly"`。
+- **文档** — 调试日志注明仅适用沙箱外场景；注明加密笔记本（思源 3.9+）暂不
+  索引、密文不离开思源；测试数更正为 85。
+
+### Notes
+
+- 已核对思源笔记 3.9（v3.9.0）：连接器使用的内核 API、`Authorization: token`
+  鉴权头与 `blocks` 表结构均无变化，无需额外适配。
+
 ## [0.5.3] - 2026-11-18
 
 ### Fixed

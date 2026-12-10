@@ -44,13 +44,16 @@ jobs:
           cp dist/main.js.map "release/${PKG_NAME}/dist/"
           cp icon.svg icon.png "release/${PKG_NAME}/"
           cp README.md LICENSE CHANGELOG.md "release/${PKG_NAME}/"
-          cd release
-          zip -r "${PKG_NAME}.zip" "${PKG_NAME}"
-          sha256sum "${PKG_NAME}.zip" > "${PKG_NAME}.zip.sha256"
-          cp "${PKG_NAME}.zip" "${LEGACY_PKG_NAME}.zip"
-          sha256sum "${LEGACY_PKG_NAME}.zip" > "${LEGACY_PKG_NAME}.zip.sha256"
-          cd ..
-          echo "RELEASE_FILES=release/*.zip release/*.sha256" >> "$GITHUB_ENV"
+          # Gety requires the zip root to be the connector folder itself, with
+          # no wrapping directory, so zip from inside the package directory.
+          (cd "release/${PKG_NAME}" && zip -r "../${PKG_NAME}.zip" .)
+          sha256sum "release/${PKG_NAME}.zip" > "release/${PKG_NAME}.zip.sha256"
+          cp "release/${PKG_NAME}.zip" "release/${LEGACY_PKG_NAME}.zip"
+          sha256sum "release/${LEGACY_PKG_NAME}.zip" > "release/${LEGACY_PKG_NAME}.zip.sha256"
+          # Gety downloads this attachment before install to show permissions;
+          # it must be byte-identical to the manifest inside the zip.
+          cp manifest.json release/manifest.json
+          echo "RELEASE_FILES=release/*.zip release/*.sha256 release/manifest.json" >> "$GITHUB_ENV"
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
@@ -59,6 +62,7 @@ jobs:
           files: |
             release/*.zip
             release/*.sha256
+            release/manifest.json
 
       - name: Setup Node for npm publish
         uses: actions/setup-node@v4
